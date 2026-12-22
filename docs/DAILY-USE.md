@@ -60,9 +60,11 @@ Two times run into each other, such as a nap that starts before the morning sun
 has finished. Change one of them.
 
 **The power went out.**
-The iPad restarts into Sleep Screen when it's set up in Single App Mode. If the
-battery ran flat, it may need a few minutes of charging or a press of the power
-button.
+In a short outage the iPad should keep running on its battery. If it restarted, it
+stops at the lock screen: **press the Home button once** and Sleep Screen comes
+back with your settings. Check this before bedtime, because your child won't see
+the moon until you do. If the battery ran flat, it may need a few minutes of
+charging or a press of the power button first.
 
 **What about daylight saving time?**
 It follows the iPad's clock, which changes by itself.

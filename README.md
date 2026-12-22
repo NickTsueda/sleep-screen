@@ -22,7 +22,7 @@ it's time to get up.
 - **Very dim at night.** It can go darker than the iPad's own lowest setting.
 - **Works offline.** The app makes no network requests: no account, ads or tracking.
 - **Child-resistant.** Single App Mode locks the iPad to this app, and settings hide behind a 3-second hold.
-- **Recovers from power cuts.** Single App Mode reopens the app after a restart, on the right picture for the time.
+- **Easy to recover.** After a restart, press Home once to get past the lock screen. The app is back on the right picture for the time, with your settings saved.
 - **No jailbreak.** It uses Apple's own free tools.
 
 ## Try it first (2 minutes, free)

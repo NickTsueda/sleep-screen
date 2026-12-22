@@ -12,7 +12,7 @@ your child before paying Apple.
 |---|---|---|
 | Cost | $99 a year | Free |
 | Yearly renewal | Yes | No |
-| Comes back after a restart | By itself | You have to start it again |
+| Comes back after a restart | After one press of Home | You have to open and lock it again |
 | Works without Wi-Fi | Always | Not reliably |
 | Brightness | Controls the real screen | Can only darken the picture |
 
@@ -26,7 +26,7 @@ your child before paying Apple.
 
 To unlock it, triple-click again, enter the passcode, and tap **End**.
 
-After a restart, open Sleep Screen and start Guided Access again. If you want it
-to recover by itself, use the [app version](SETUP.md).
+After a restart, open Sleep Screen and start Guided Access again. With the
+[app version](SETUP.md), you only press Home once.
 
 The [safety advice](../README.md#safety) applies here too.

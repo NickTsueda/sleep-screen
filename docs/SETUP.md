@@ -62,7 +62,7 @@ one app. **It erases the iPad**, so do it before installing anything.
 5. Click **Prepare** and wait for the iPad to restart. Finish any setup screens and join Wi-Fi.
 6. On the iPad, check these settings:
    - **Display & Brightness → Auto-Lock → Never**
-   - **No passcode**, so it can restart by itself
+   - **No passcode**, so one press of Home gets past the lock screen after a restart
    - **General → Date & Time → Set Automatically** is on
 
 > [!WARNING]
@@ -180,7 +180,7 @@ Check these before you hang it up:
 - [ ] Pressing Home doesn't leave the app.
 - [ ] The screen is still on after 15 minutes.
 - [ ] Settings opens with a 3-second hold in the top-left corner.
-- [ ] After turning the iPad off and on, Sleep Screen comes back by itself with your times saved.
+- [ ] After turning the iPad off and on, pressing Home once at the lock screen brings back Sleep Screen with your times saved.
 - [ ] In the dark bedroom, the moon is dim enough.
 
 Then mount it:
