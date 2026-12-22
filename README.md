@@ -6,10 +6,14 @@ The moon means stay in bed. The sun means come on out. Sleep Screen changes the
 picture on a schedule, so a child who can't tell time can still tell whether
 it's time to get up.
 
-| <img src="docs/images/night.png" width="180" alt="A sleeping crescent moon and stars"> | <img src="docs/images/room.png" width="180" alt="The sun peeking over a hill at dawn"> | <img src="docs/images/sun.png" width="180" alt="A smiling sun over green hills"> | <img src="docs/images/day.png" width="180" alt="A nearly black screen"> |
-|:---:|:---:|:---:|:---:|
-| **Moon** | **Dawn** | **Sun** | **Dark** |
-| Stay in bed | You can get up, but stay in your room | Come on out! | Daytime, nothing to see |
+<table>
+  <tr>
+    <td width="25%" align="center" valign="top"><img src="docs/images/night.png" width="100%" alt="A sleeping crescent moon and stars"><br><b>Moon</b><br>Stay in bed</td>
+    <td width="25%" align="center" valign="top"><img src="docs/images/room.png" width="100%" alt="The sun peeking over a hill at dawn"><br><b>Dawn</b><br>You can get up, but stay in your room</td>
+    <td width="25%" align="center" valign="top"><img src="docs/images/sun.png" width="100%" alt="A smiling sun over green hills"><br><b>Sun</b><br>Come on out!</td>
+    <td width="25%" align="center" valign="top"><img src="docs/images/day.png" width="100%" alt="A nearly black screen"><br><b>Dark</b><br>Daytime, nothing to see</td>
+  </tr>
+</table>
 
 ## Features
 
