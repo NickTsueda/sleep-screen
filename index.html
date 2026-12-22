@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>Sleep Screen</title>
+<!--
+  Toddler sleep-cue screen for old iPads (written for the iPad mini 2, iOS 12.5).
+  One self-contained file: no network, no libraries.
+
+  Scenes:   night = moon + stars   -> stay in bed (night and nap)
+            room  = dawn, sun peeks -> out of bed is fine, stay in your room
+            sun   = sun is up       -> okay to get up
+            day   = screen-saver    -> nothing to see
+
+  Settings: long-press the top-left corner for 3 seconds (or press "s" on a keyboard).
+  Brightness: each scene has a level; brighter scenes fade up slowly ("sunrise").
+            Inside the kiosk app the page asks the app to set the real screen
+            brightness; a black layer dims below the iPad's lowest setting.
+  Testing:  ?scene=sun forces a scene, ?time=06:45 fakes the clock,
+            ?debug exposes window.sleepScreenDebug.
+
+  Compatibility: keep the JS at ES2017 (no ?. ?? or object spread) and avoid
+  flexbox `gap`. iOS 12 Safari is the ceiling for this device.
+-->
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+  }
+  body {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  /* ---------- scenes ---------- */
+  .scene {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    opacity: 0;
+    transition: opacity 4s ease;
+  }
+  .scene.active { opacity: 1; }
+  .art { display: block; width: 100%; height: 100%; }
+
+  .twinkle { animation: twinkle 5s ease-in-out infinite; }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.25; }
+    50%      { opacity: 1; }
+  }
+
+  .z {
+    font: 600 42px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    fill: #cdd5ff;
+    opacity: 0;
+    animation: drift 7.5s ease-in-out infinite;
+  }
+  .z2 { animation-delay: 2.5s; font-size: 34px; }
+  .z3 { animation-delay: 5s;   font-size: 28px; }
+  @keyframes drift {
+    0%   { opacity: 0;   transform: translate(0px, 0px); }
+    20%  { opacity: 0.8; }
+    100% { opacity: 0;   transform: translate(50px, -110px); }
+  }
+
+  /* The sun climbs from behind the hill each time its scene becomes active. */
+  .rise {
+    transform: translate(0px, 380px);
+    transition: transform 9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .scene.active .rise { transform: translate(0px, 0px); }
+
+  /* ---------- dimmer ----------
+     A black layer over the pictures (but under the settings panel) that
+     dims below the iPad's own lowest brightness. */
+  #dimmer {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 4;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 2s linear;
+  }
+
+  /* ---------- hidden settings trigger ---------- */
+  #hotspot {
+    position: absolute;
+    top: 0; left: 0;
+    width: 110px; height: 110px;
+    z-index: 5;
+  }
+  #hotspot::after {
+    content: "";
+    position: absolute;
+    top: 30px; left: 30px;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.5);
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  #hotspot.holding::after { animation: hold 3s linear forwards; }
+  @keyframes hold {
+    0%   { opacity: 0;   transform: scale(0.2); }
+    30%  { opacity: 0;   transform: scale(0.2); }
+    100% { opacity: 0.8; transform: scale(1); }
+  }
+
+  /* ---------- settings panel ---------- */
+  #settings {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.65);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    -webkit-user-select: auto;
+    user-select: auto;
+  }
+  #settings[hidden] { display: none; }
+  .panel {
+    max-width: 540px;
+    margin: 28px auto;
+    padding: 22px 26px 26px;
+    background: #fbf9f4;
+    color: #222;
+    border-radius: 18px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  }
+  .panel h1 { margin: 0 0 4px; font-size: 24px; }
+  .panel h2 { margin: 22px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: #777; }
+  .now { margin: 0; color: #666; font-size: 15px; }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid #e8e4da;
+  }
+  .row label { font-size: 17px; margin-right: 14px; }
+  .row small { display: block; color: #888; font-size: 13px; }
+  .panel input[type=time],
+  .panel input[type=number] {
+    font-size: 18px;
+    padding: 6px 8px;
+    border: 1px solid #cfc9bb;
+    border-radius: 8px;
+    background: #fff;
+    color: #222;
+  }
+  .panel input[type=number] { width: 72px; text-align: right; }
+  .panel input[type=range] { width: 200px; }
+  .panel .range-ends { display: block; color: #888; font-size: 12px; text-align: right; width: 200px; }
+  .panel input[type=checkbox] { width: 24px; height: 24px; }
+  .nap-fields.off { opacity: 0.35; pointer-events: none; }
+
+  .schedule { margin: 0; padding: 0; list-style: none; font-size: 16px; }
+  .schedule li { padding: 5px 0; }
+  .schedule b { display: inline-block; width: 92px; }
+  .error { color: #b3261e; font-size: 15px; margin: 8px 0 0; }
+  .error:empty { display: none; }
+
+  .buttons { margin-top: 20px; text-align: right; }
+  .previews button { margin: 0 8px 8px 0; }
+  .panel button {
+    font-size: 17px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 1px solid #cfc9bb;
+    background: #fff;
+    color: #222;
+  }
+  .panel button.primary { background: #2f6fde; border-color: #2f6fde; color: #fff; margin-left: 10px; }
+  .panel button:disabled { opacity: 0.4; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+  <!-- NIGHT: moon and stars. Stay in bed. -->
+  <section class="scene" id="scene-night">
+    <svg class="art" viewBox="0 0 1024 768" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#02040f"/>
+          <stop offset="1" stop-color="#101a40"/>
+        </linearGradient>
+        <radialGradient id="moonGlow">
+          <stop offset="0" stop-color="#fff4cf" stop-opacity="0.28"/>
+          <stop offset="1" stop-color="#fff4cf" stop-opacity="0"/>
+        </radialGradient>
+        <mask id="crescentMask">
+          <rect width="1024" height="768" fill="#fff"/>
+          <circle cx="560" cy="270" r="100" fill="#000"/>
+        </mask>
+      </defs>
+      <rect width="1024" height="768" fill="url(#nightSky)"/>
+      <g class="stars" data-count="80" data-max-y="580" data-seed="7"></g>
+      <circle cx="512" cy="300" r="240" fill="url(#moonGlow)"/>
+      <circle cx="512" cy="300" r="110" fill="#f3e7bd" mask="url(#crescentMask)"/>
+      <!-- sleepy face on the crescent -->
+      <path d="M420 288 q14 11 28 0" stroke="#8a7a52" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <circle cx="431" cy="320" r="9" fill="#eab59c" opacity="0.55"/>
+      <path d="M437 346 q11 8 22 0" stroke="#8a7a52" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <text class="z z1" x="600" y="250">z</text>
+      <text class="z z2" x="632" y="214">z</text>
+      <text class="z z3" x="658" y="186">z</text>
+      <path d="M0 610 C 180 570 360 585 512 615 S 860 580 1024 600 L1024 768 L0 768 Z" fill="#0b1230"/>
+      <path d="M0 665 C 220 630 400 650 560 675 S 880 640 1024 660 L1024 768 L0 768 Z" fill="#060a1d"/>
+    </svg>
+  </section>
+
+  <!-- ROOM: dawn, the sun is peeking. Out of bed is fine, stay in your room. -->
+  <section class="scene" id="scene-room">
+    <svg class="art" viewBox="0 0 1024 768" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="dawnSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0"    stop-color="#1c2150"/>
+          <stop offset="0.55" stop-color="#86689c"/>
+          <stop offset="1"    stop-color="#f1b585"/>
+        </linearGradient>
+        <radialGradient id="dawnGlow">
+          <stop offset="0" stop-color="#ffd47e" stop-opacity="0.55"/>
+          <stop offset="1" stop-color="#ffd47e" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1024" height="768" fill="url(#dawnSky)"/>
+      <g class="stars" data-count="22" data-max-y="260" data-seed="3" data-opacity="0.6"></g>
+      <circle cx="512" cy="615" r="280" fill="url(#dawnGlow)"/>
+      <circle cx="512" cy="625" r="110" fill="#ffcb5a"/>
+      <!-- peeking eyes, blinking now and then -->
+      <ellipse cx="478" cy="566" rx="9" ry="12" fill="#5b3a1e">
+        <animate attributeName="ry" values="12;12;1;12" keyTimes="0;0.92;0.96;1" dur="5s" repeatCount="indefinite"/>
+      </ellipse>
+      <ellipse cx="546" cy="566" rx="9" ry="12" fill="#5b3a1e">
+        <animate attributeName="ry" values="12;12;1;12" keyTimes="0;0.92;0.96;1" dur="5s" repeatCount="indefinite"/>
+      </ellipse>
+      <path d="M0 598 C 220 560 380 585 512 602 S 820 568 1024 592 L1024 768 L0 768 Z" fill="#45346a"/>
+      <path d="M0 660 C 240 628 420 646 580 672 S 880 640 1024 655 L1024 768 L0 768 Z" fill="#2c2250"/>
+    </svg>
+  </section>
+
+  <!-- SUN: the sun is up. Okay to get up. -->
+  <section class="scene" id="scene-sun">
+    <svg class="art" viewBox="0 0 1024 768" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4aaef5"/>
+          <stop offset="1" stop-color="#c8ecff"/>
+        </linearGradient>
+        <radialGradient id="sunGlow">
+          <stop offset="0" stop-color="#fff6b8" stop-opacity="0.8"/>
+          <stop offset="1" stop-color="#fff6b8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1024" height="768" fill="url(#daySky)"/>
+      <g fill="#fff" opacity="0.92">
+        <animateTransform attributeName="transform" type="translate" values="0 0; 70 0; 0 0" dur="50s" repeatCount="indefinite"/>
+        <ellipse cx="190" cy="150" rx="70" ry="30"/>
+        <ellipse cx="240" cy="132" rx="55" ry="36"/>
+        <ellipse cx="290" cy="152" rx="60" ry="26"/>
+        <ellipse cx="790" cy="210" rx="62" ry="26"/>
+        <ellipse cx="835" cy="192" rx="48" ry="32"/>
+        <ellipse cx="880" cy="212" rx="52" ry="22"/>
+      </g>
+      <g class="rise">
+        <circle cx="512" cy="290" r="270" fill="url(#sunGlow)"/>
+        <g class="rays" data-cx="512" data-cy="290" fill="#ffc93a">
+          <animateTransform attributeName="transform" type="rotate" from="0 512 290" to="360 512 290" dur="90s" repeatCount="indefinite"/>
+        </g>
+        <circle cx="512" cy="290" r="110" fill="#ffd640" stroke="#ffb703" stroke-width="6"/>
+        <ellipse cx="476" cy="268" rx="10" ry="14" fill="#6b3d12"/>
+        <ellipse cx="548" cy="268" rx="10" ry="14" fill="#6b3d12"/>
+        <circle cx="479" cy="263" r="3.5" fill="#fff"/>
+        <circle cx="551" cy="263" r="3.5" fill="#fff"/>
+        <circle cx="452" cy="306" r="13" fill="#ff8f6b" opacity="0.55"/>
+        <circle cx="572" cy="306" r="13" fill="#ff8f6b" opacity="0.55"/>
+        <path d="M466 312 Q512 356 558 312" stroke="#6b3d12" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </g>
+      <path d="M0 585 C 200 545 380 565 512 590 S 840 552 1024 575 L1024 768 L0 768 Z" fill="#82cf6b"/>
+      <path d="M0 650 C 240 615 420 630 580 660 S 880 625 1024 640 L1024 768 L0 768 Z" fill="#4caf50"/>
+      <g>
+        <circle cx="210" cy="690" r="9" fill="#ff6fa3"/><circle cx="210" cy="690" r="3.5" fill="#fff6a8"/>
+        <circle cx="330" cy="715" r="8" fill="#ffd23f"/><circle cx="330" cy="715" r="3" fill="#fff"/>
+        <circle cx="690" cy="700" r="9" fill="#9b7bff"/><circle cx="690" cy="700" r="3.5" fill="#fff6a8"/>
+        <circle cx="820" cy="722" r="8" fill="#ff6fa3"/><circle cx="820" cy="722" r="3" fill="#fff6a8"/>
+      </g>
+    </svg>
+  </section>
+
+  <!-- DAY: dim screen-saver. -->
+  <section class="scene" id="scene-day">
+    <svg class="art" viewBox="0 0 1024 768" preserveAspectRatio="xMidYMid slice">
+      <rect width="1024" height="768" fill="#000"/>
+      <g fill="#fff" opacity="0.06">
+        <animateTransform attributeName="transform" type="translate" values="-150 0; 250 0; -150 0" dur="900s" repeatCount="indefinite"/>
+        <ellipse cx="470" cy="380" rx="70" ry="30"/>
+        <ellipse cx="520" cy="362" rx="55" ry="36"/>
+        <ellipse cx="570" cy="382" rx="60" ry="26"/>
+      </g>
+    </svg>
+  </section>
+
+</div>
+
+<div id="dimmer" aria-hidden="true"></div>
+<div id="hotspot" aria-hidden="true"></div>
+
+<div id="settings" hidden>
+  <div class="panel">
+    <h1>Sleep screen settings</h1>
+    <p class="now" id="nowLine"></p>
+
+    <h2>Night</h2>
+    <div class="row">
+      <label for="bedtime">Moon comes out (bedtime)</label>
+      <input type="time" id="bedtime">
+    </div>
+    <div class="row">
+      <label for="wake">Sun comes up (okay to get up)</label>
+      <input type="time" id="wake">
+    </div>
+    <div class="row">
+      <label for="roomMinutes">"Stay in your room" before the sun
+        <small>Minutes of the dawn picture. 0 turns it off.</small></label>
+      <input type="number" id="roomMinutes" min="0" max="180" step="5" inputmode="numeric">
+    </div>
+    <div class="row">
+      <label for="sunMinutes">Sun stays up for
+        <small>Minutes, then the screen goes dark.</small></label>
+      <input type="number" id="sunMinutes" min="1" max="600" step="5" inputmode="numeric">
+    </div>
+
+    <h2>Nap</h2>
+    <div class="row">
+      <label for="napEnabled">Daily nap</label>
+      <input type="checkbox" id="napEnabled">
+    </div>
+    <div class="nap-fields" id="napFields">
+      <div class="row">
+        <label for="napStart">Nap starts (moon)</label>
+        <input type="time" id="napStart">
+      </div>
+      <div class="row">
+        <label for="napEnd">Nap ends (sun)</label>
+        <input type="time" id="napEnd">
+      </div>
+    </div>
+
+    <h2>Brightness</h2>
+    <div class="row">
+      <label for="nightLevel">Moon</label>
+      <span><input type="range" id="nightLevel" min="0" max="100" step="1" data-scene="night">
+        <span class="range-ends">dimmer — brighter</span></span>
+    </div>
+    <div class="row">
+      <label for="roomLevel">Dawn</label>
+      <span><input type="range" id="roomLevel" min="0" max="100" step="1" data-scene="room">
+        <span class="range-ends">dimmer — brighter</span></span>
+    </div>
+    <div class="row">
+      <label for="sunLevel">Sun</label>
+      <span><input type="range" id="sunLevel" min="0" max="100" step="1" data-scene="sun">
+        <span class="range-ends">dimmer — brighter</span></span>
+    </div>
+    <div class="row">
+      <label for="dayLevel">Screen-saver</label>
+      <span><input type="range" id="dayLevel" min="0" max="100" step="1" data-scene="day">
+        <span class="range-ends">dimmer — brighter</span></span>
+    </div>
+    <div class="row">
+      <label for="rampMinutes">Sunrise takes
+        <small>Minutes to brighten when a brighter picture starts. Dimming is quick.</small></label>
+      <input type="number" id="rampMinutes" min="0" max="60" step="1" inputmode="numeric">
+    </div>
+
+    <h2>Schedule</h2>
+    <ul class="schedule" id="schedule"></ul>
+    <p class="error" id="error"></p>
+
+    <h2>Preview a picture</h2>
+    <div class="previews">
+      <button type="button" data-preview="night">Moon</button>
+      <button type="button" data-preview="room">Dawn</button>
+      <button type="button" data-preview="sun">Sun</button>
+      <button type="button" data-preview="day">Screen-saver</button>
+    </div>
+
+    <div class="buttons">
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button type="button" id="saveBtn" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------------
+  // Settings
+  // ---------------------------------------------------------------------
+  const DEFAULTS = {
+    bedtime: '18:00',   // moon comes out
+    wake: '07:00',      // sun comes up
+    roomMinutes: 30,    // dawn ("stay in your room") before the sun; 0 = off
+    sunMinutes: 60,     // how long the sun stays before the screen-saver
+    napEnabled: true,
+    napStart: '12:00',
+    napEnd: '14:00',
+    // Brightness per scene, 0 (darkest) .. 100 (brightest). See levelToOutput().
+    nightLevel: 10,
+    roomLevel: 25,
+    sunLevel: 45,
+    dayLevel: 5,
+    rampMinutes: 10     // brightening takes this long ("sunrise"); dimming is quick
+  };
+  const STORAGE_KEY = 'sleepScreen.settings.v1';
+  const SCENES = ['night', 'room', 'sun', 'day'];
+  const SCENE_LABELS = {
+    night: 'Moon — stay in bed',
+    room: 'Dawn — stay in your room',
+    sun: 'Sun — okay to get up',
+    day: 'Screen-saver'
+  };
+  const DAY_MINUTES = 24 * 60;
+  const FADE_MS = 4000;
+
+  function loadSettings() {
+    let saved = {};
+    try {
+      saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}') || {};
+    } catch (e) {
+      saved = {};
+    }
+    return Object.assign({}, DEFAULTS, saved);
+  }
+
+  function saveSettings(s) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Time helpers. All times are "minutes since midnight" (0..1439).
+  // ---------------------------------------------------------------------
+  function toMinutes(hhmm) {
+    const parts = String(hhmm).split(':');
+    return (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+  }
+
+  function wrapMinutes(m) {
+    return ((m % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  }
+
+  function formatTime(m) {
+    const h24 = Math.floor(m / 60);
+    const mm = String(m % 60).padStart(2, '0');
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return h12 + ':' + mm + ' ' + (h24 < 12 ? 'AM' : 'PM');
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const fakeTime = params.get('time');                       // ?time=06:45
+  const forcedScene = SCENES.indexOf(params.get('scene')) >= 0 ? params.get('scene') : null;
+
+  function nowMinutes() {
+    if (fakeTime) return toMinutes(fakeTime);
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  // Same, with seconds as a fraction, so a sunrise brightens smoothly
+  // instead of in one-minute steps.
+  function nowMinutesExact() {
+    if (fakeTime) return toMinutes(fakeTime);
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  }
+
+  // ---------------------------------------------------------------------
+  // Schedule
+  //
+  // The day is a list of events: "at this minute, switch to this scene".
+  // Events are sorted by time. Ties keep the order they are pushed in, so
+  // the later push wins (bedtime is pushed last on purpose).
+  // ---------------------------------------------------------------------
+  function buildEvents(s) {
+    const wake = toMinutes(s.wake);
+    const list = [];
+    if (s.roomMinutes > 0) list.push({ at: wrapMinutes(wake - s.roomMinutes), scene: 'room' });
+    list.push({ at: wake, scene: 'sun' });
+    list.push({ at: wrapMinutes(wake + s.sunMinutes), scene: 'day' });
+    if (s.napEnabled) {
+      const napEnd = toMinutes(s.napEnd);
+      list.push({ at: toMinutes(s.napStart), scene: 'night' });
+      list.push({ at: napEnd, scene: 'sun' });
+      list.push({ at: wrapMinutes(napEnd + s.sunMinutes), scene: 'day' });
+    }
+    list.push({ at: toMinutes(s.bedtime), scene: 'night' });
+
+    return list
+      .map(function (e, i) { return { at: e.at, scene: e.scene, order: i }; })
+      .sort(function (a, b) { return a.at - b.at || a.order - b.order; });
+  }
+
+  // Returns an error message if the events are out of order (times overlap),
+  // or '' if the schedule makes sense. Read from bedtime around the clock,
+  // the events must come in the same order they were pushed.
+  function checkEvents(events) {
+    const last = events.length - 1;
+    let start = 0;
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].order === last) start = i;
+    }
+    for (let k = 0; k < events.length; k++) {
+      const e = events[(start + k) % events.length];
+      const expected = k === 0 ? last : k - 1;
+      if (e.order !== expected) {
+        return 'These times overlap. Check the wake time, the nap, and how long the sun stays up.';
+      }
+    }
+    return '';
+  }
+
+  // Which scene should be showing at `nowMin`?
+  //
+  //   nowMin  – minutes since midnight, 0..1439
+  //   events  – sorted by `at`, e.g. for the defaults:
+  //             [{at: 390,  scene: 'room'},    //  6:30 AM
+  //              {at: 420,  scene: 'sun'},     //  7:00 AM
+  //              {at: 480,  scene: 'day'},     //  8:00 AM
+  //              {at: 720,  scene: 'night'},   // 12:00 PM (nap)
+  //              {at: 840,  scene: 'sun'},     //  2:00 PM
+  //              {at: 900,  scene: 'day'},     //  3:00 PM
+  //              {at: 1080, scene: 'night'}]   //  6:00 PM
+  //
+  // Returns one of 'night', 'room', 'sun', 'day'.
+  function sceneAt(nowMin, events) {
+    // Before today's first event (e.g. 2:00 AM), last night's final event
+    // (bedtime) is still in effect, so start from the end of the list.
+    let scene = events[events.length - 1].scene;
+    // Walk forward through today's events. `<=` means a change happens right
+    // at its minute, and on a tie the later event in the list wins.
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].at <= nowMin) scene = events[i].scene;
+      else break;
+    }
+    return scene;
+  }
+
+  // ---------------------------------------------------------------------
+  // Brightness
+  //
+  // Each scene has a level, 0..100. Like the scene itself, the level showing
+  // right now is worked out from the clock alone, so a reload or a reboot in
+  // the middle of a sunrise picks up where it was instead of jumping.
+  // ---------------------------------------------------------------------
+  const LEVEL_KEYS = { night: 'nightLevel', room: 'roomLevel', sun: 'sunLevel', day: 'dayLevel' };
+
+  // How far through a sunrise we are -> how far the brightness has risen.
+  //   t – 0 at the moment the brighter picture starts, 1 when the sunrise is done.
+  // Returns 0..1, with easeSunrise(0) = 0 and easeSunrise(1) = 1.
+  function easeSunrise(t) {
+    // Linear: a steady rise. To customize the shape, change this line. An
+    // ease-in curve such as t * t keeps the first minutes almost unchanged
+    // and brightens faster near the end.
+    return t;
+  }
+
+  function sceneIndexAt(nowMin, events) {
+    let idx = events.length - 1;
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].at <= nowMin) idx = i;
+      else break;
+    }
+    return idx;
+  }
+
+  // The level (0..100) that should be showing at `nowMin`.
+  // Brightening rises from wherever the previous scene had got to, over
+  // s.rampMinutes. Dimming goes straight to the new level (the dimmer's CSS
+  // transition and the app's glide smooth it over a couple of seconds).
+  function levelAt(nowMin, events, s, depth) {
+    depth = depth || 0;
+    const cur = events[sceneIndexAt(nowMin, events)];
+    const target = s[LEVEL_KEYS[cur.scene]];
+    // Each step looks one scene back; stop after a full lap of the day.
+    if (depth >= events.length || !(s.rampMinutes > 0)) return target;
+    const from = levelAt(wrapMinutes(cur.at - 1 / 60), events, s, depth + 1);
+    if (target <= from) return target;
+    const t = Math.min(1, wrapMinutes(nowMin - cur.at) / s.rampMinutes);
+    return from + (target - from) * easeSunrise(t);
+  }
+
+  // Level -> what to do about it.
+  //   screen – the iPad's real brightness, 0..1 (set by the app)
+  //   dim    – opacity of the black layer over the pictures, 0..1
+  // The bottom of the range dims below the iPad's lowest brightness with the
+  // black layer; above HW_FLOOR_LEVEL the real brightness takes over.
+  const HW_FLOOR_LEVEL = 30;
+  const MAX_DIM = 0.85;
+
+  function levelToOutput(level) {
+    const l = Math.max(0, Math.min(100, level));
+    if (l < HW_FLOOR_LEVEL) return { screen: 0, dim: MAX_DIM * (1 - l / HW_FLOOR_LEVEL) };
+    return { screen: (l - HW_FLOOR_LEVEL) / (100 - HW_FLOOR_LEVEL), dim: 0 };
+  }
+
+  const dimmer = document.getElementById('dimmer');
+  let sentScreen = -1;
+
+  function applyLevel(level) {
+    const out = levelToOutput(level);
+    dimmer.style.opacity = out.dim.toFixed(3);
+    // Inside the kiosk app, ask it to set the real brightness. In a plain
+    // browser there is no app, so only the black layer does anything.
+    const bridge = window.webkit && window.webkit.messageHandlers &&
+                   window.webkit.messageHandlers.brightness;
+    if (bridge && Math.abs(out.screen - sentScreen) > 0.002) {
+      sentScreen = out.screen;
+      bridge.postMessage(out.screen);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Artwork generated at load: stars and sun rays
+  // ---------------------------------------------------------------------
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // Small seeded random generator so the stars land in the same places every load.
+  function seededRandom(seed) {
+    let t = seed >>> 0;
+    return function () {
+      t = (t + 0x6D2B79F5) >>> 0;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawStars() {
+    const groups = document.querySelectorAll('.stars');
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g];
+      const count = parseInt(group.getAttribute('data-count'), 10);
+      const maxY = parseInt(group.getAttribute('data-max-y'), 10);
+      const rand = seededRandom(parseInt(group.getAttribute('data-seed'), 10));
+      const opacity = group.getAttribute('data-opacity');
+      if (opacity) group.setAttribute('opacity', opacity);
+      let placed = 0;
+      while (placed < count) {
+        const x = rand() * 1024;
+        const y = rand() * maxY;
+        const r = 1 + rand() * 1.8;
+        const dur = 3 + rand() * 5;
+        const delay = rand() * 6;
+        // keep the area around the moon clear
+        if (Math.pow(x - 512, 2) + Math.pow(y - 300, 2) < 150 * 150) continue;
+        const star = document.createElementNS(SVG_NS, 'circle');
+        star.setAttribute('cx', x.toFixed(1));
+        star.setAttribute('cy', y.toFixed(1));
+        star.setAttribute('r', r.toFixed(2));
+        star.setAttribute('fill', '#fff');
+        star.setAttribute('class', 'twinkle');
+        star.style.animationDuration = dur.toFixed(2) + 's';
+        star.style.animationDelay = '-' + delay.toFixed(2) + 's';
+        group.appendChild(star);
+        placed++;
+      }
+    }
+  }
+
+  function drawRays() {
+    const group = document.querySelector('.rays');
+    const cx = parseFloat(group.getAttribute('data-cx'));
+    const cy = parseFloat(group.getAttribute('data-cy'));
+    const RAYS = 12;
+    for (let i = 0; i < RAYS; i++) {
+      const ray = document.createElementNS(SVG_NS, 'path');
+      // a rounded triangle pointing up, then rotated into place
+      ray.setAttribute('d',
+        'M' + (cx - 18) + ' ' + (cy - 128) +
+        ' L' + cx + ' ' + (cy - 190) +
+        ' L' + (cx + 18) + ' ' + (cy - 128) + ' Z');
+      ray.setAttribute('stroke', '#ffc93a');
+      ray.setAttribute('stroke-width', '10');
+      ray.setAttribute('stroke-linejoin', 'round');
+      ray.setAttribute('transform', 'rotate(' + (i * 360 / RAYS) + ' ' + cx + ' ' + cy + ')');
+      group.appendChild(ray);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Showing scenes
+  // ---------------------------------------------------------------------
+  let current = null;
+
+  function sceneSvg(name) {
+    return document.querySelector('#scene-' + name + ' svg');
+  }
+
+  function showScene(name) {
+    if (name === current) return;
+    const previous = current;
+    current = name;
+
+    const svg = sceneSvg(name);
+    if (svg.unpauseAnimations) svg.unpauseAnimations();
+    for (let i = 0; i < SCENES.length; i++) {
+      const el = document.getElementById('scene-' + SCENES[i]);
+      if (SCENES[i] === name) el.classList.add('active');
+      else el.classList.remove('active');
+    }
+
+    // Stop the old scene's SVG animations once it has faded out, to save CPU.
+    if (previous) {
+      setTimeout(function () {
+        if (current !== previous) {
+          const old = sceneSvg(previous);
+          if (old.pauseAnimations) old.pauseAnimations();
+        }
+      }, FADE_MS + 500);
+    }
+  }
+
+  let settings = loadSettings();
+  let events = buildEvents(settings);
+  let previewing = false;
+
+  function scheduledScene() {
+    return sceneAt(nowMinutes(), events);
+  }
+
+  function tick() {
+    if (previewing) return;
+    showScene(forcedScene || scheduledScene());
+    applyLevel(forcedScene ? settings[LEVEL_KEYS[forcedScene]]
+                           : levelAt(nowMinutesExact(), events, settings));
+    if (!panel.hidden) updateNowLine();
+  }
+
+  // Show one scene at one level until the next tick() after previewing ends.
+  function preview(scene, level) {
+    previewing = true;
+    showScene(scene);
+    applyLevel(level);
+  }
+
+  // ---------------------------------------------------------------------
+  // Settings panel
+  // ---------------------------------------------------------------------
+  const panel = document.getElementById('settings');
+  const hotspot = document.getElementById('hotspot');
+  const field = function (id) { return document.getElementById(id); };
+  const saveBtn = field('saveBtn');
+
+  function fillForm(s) {
+    field('bedtime').value = s.bedtime;
+    field('wake').value = s.wake;
+    field('roomMinutes').value = s.roomMinutes;
+    field('sunMinutes').value = s.sunMinutes;
+    field('napEnabled').checked = !!s.napEnabled;
+    field('napStart').value = s.napStart;
+    field('napEnd').value = s.napEnd;
+    SCENES.forEach(function (name) {
+      field(LEVEL_KEYS[name]).value = s[LEVEL_KEYS[name]];
+    });
+    field('rampMinutes').value = s.rampMinutes;
+  }
+
+  function readLevel(id) {
+    const v = parseInt(field(id).value, 10);
+    return isNaN(v) ? DEFAULTS[id] : Math.max(0, Math.min(100, v));
+  }
+
+  function readForm() {
+    return {
+      bedtime: field('bedtime').value || DEFAULTS.bedtime,
+      wake: field('wake').value || DEFAULTS.wake,
+      roomMinutes: Math.max(0, parseInt(field('roomMinutes').value, 10) || 0),
+      sunMinutes: Math.max(1, parseInt(field('sunMinutes').value, 10) || 1),
+      napEnabled: field('napEnabled').checked,
+      napStart: field('napStart').value || DEFAULTS.napStart,
+      napEnd: field('napEnd').value || DEFAULTS.napEnd,
+      nightLevel: readLevel('nightLevel'),
+      roomLevel: readLevel('roomLevel'),
+      sunLevel: readLevel('sunLevel'),
+      dayLevel: readLevel('dayLevel'),
+      rampMinutes: Math.max(0, Math.min(60, parseInt(field('rampMinutes').value, 10) || 0))
+    };
+  }
+
+  function updateNowLine() {
+    const label = previewing ? 'previewing' : SCENE_LABELS[current] || '';
+    field('nowLine').textContent =
+      'Now ' + formatTime(nowMinutes()) + (fakeTime ? ' (faked)' : '') + ' · showing: ' + label;
+  }
+
+  function refreshForm() {
+    const s = readForm();
+    field('napFields').className = 'nap-fields' + (s.napEnabled ? '' : ' off');
+    const draft = buildEvents(s);
+    const error = checkEvents(draft);
+    field('error').textContent = error;
+    saveBtn.disabled = !!error;
+
+    const list = field('schedule');
+    list.innerHTML = '';
+    draft.forEach(function (e) {
+      const li = document.createElement('li');
+      const time = document.createElement('b');
+      time.textContent = formatTime(e.at);
+      li.appendChild(time);
+      li.appendChild(document.createTextNode(SCENE_LABELS[e.scene]));
+      list.appendChild(li);
+    });
+  }
+
+  function openSettings() {
+    fillForm(settings);
+    refreshForm();
+    updateNowLine();
+    panel.hidden = false;
+  }
+
+  // Closing the panel always returns to the schedule (ends any slider preview).
+  function closeSettings() {
+    panel.hidden = true;
+    previewing = false;
+    tick();
+  }
+
+  panel.addEventListener('input', refreshForm);
+  panel.addEventListener('change', refreshForm);
+
+  // Moving a brightness slider shows that picture at that brightness behind
+  // the panel, so it can be tuned in the dark room itself.
+  const sliders = panel.querySelectorAll('input[type=range]');
+  for (let i = 0; i < sliders.length; i++) {
+    sliders[i].addEventListener('input', function () {
+      preview(this.getAttribute('data-scene'), readLevel(this.id));
+      updateNowLine();
+    });
+  }
+
+  field('cancelBtn').addEventListener('click', closeSettings);
+  saveBtn.addEventListener('click', function () {
+    const s = readForm();
+    if (checkEvents(buildEvents(s))) return;
+    settings = s;
+    events = buildEvents(settings);
+    if (!saveSettings(settings)) {
+      field('error').textContent = 'Could not save on this device. The new times apply until the page reloads.';
+    }
+    closeSettings();
+    tick();
+  });
+
+  const previewButtons = panel.querySelectorAll('[data-preview]');
+  for (let i = 0; i < previewButtons.length; i++) {
+    previewButtons[i].addEventListener('click', function () {
+      const scene = this.getAttribute('data-preview');
+      const level = readLevel(LEVEL_KEYS[scene]);   // the slider's value, saved or not
+      closeSettings();
+      preview(scene, level);
+      setTimeout(function () {
+        previewing = false;
+        tick();
+        openSettings();
+      }, 8000);
+    });
+  }
+
+  // Long-press the top-left corner for 3 seconds to open settings.
+  const HOLD_MS = 3000;
+  let holdTimer = null;
+
+  function startHold(e) {
+    e.preventDefault();
+    cancelHold();
+    hotspot.classList.add('holding');
+    holdTimer = setTimeout(function () {
+      cancelHold();
+      openSettings();
+    }, HOLD_MS);
+  }
+
+  function cancelHold() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    hotspot.classList.remove('holding');
+  }
+
+  hotspot.addEventListener('touchstart', startHold, { passive: false });
+  hotspot.addEventListener('touchend', cancelHold);
+  hotspot.addEventListener('touchcancel', cancelHold);
+  hotspot.addEventListener('mousedown', startHold);
+  hotspot.addEventListener('mouseup', cancelHold);
+  hotspot.addEventListener('mouseleave', cancelHold);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 's' && panel.hidden) openSettings();
+    if (e.key === 'Escape' && !panel.hidden) closeSettings();
+  });
+
+  // Stop the page from rubber-banding or zooming when little hands swipe it.
+  document.addEventListener('touchmove', function (e) {
+    if (panel.hidden || !e.target.closest('#settings')) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+  // ---------------------------------------------------------------------
+  // Start
+  // ---------------------------------------------------------------------
+  drawStars();
+  drawRays();
+  for (let i = 0; i < SCENES.length; i++) {
+    const svg = sceneSvg(SCENES[i]);
+    if (svg.pauseAnimations) svg.pauseAnimations();
+  }
+
+  // ?debug exposes the brightness logic for testing from the console.
+  if (params.has('debug')) {
+    window.sleepScreenDebug = {
+      levelAt: levelAt, levelToOutput: levelToOutput, buildEvents: buildEvents,
+      defaults: DEFAULTS, settings: function () { return settings; }
+    };
+  }
+
+  // Wait a frame so the first scene fades in instead of popping.
+  window.requestAnimationFrame(function () {
+    window.requestAnimationFrame(tick);
+  });
+  setInterval(tick, 10 * 1000);
+  document.addEventListener('visibilitychange', tick);
+  window.addEventListener('pageshow', tick);
+})();
+</script>
+</body>
+</html>

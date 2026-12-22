@@ -1,0 +1,21 @@
+# Build output
+build/
+releases/
+.DS_Store
+
+# Signing files: these contain device IDs and account details. Never commit them.
+*.ipa
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.certSigningRequest
+*.p12
+*.deviceids
+
+# Local notes and tools, not part of the project
+.claude/
+SPECS.md
+manual/
+video/
+docs/20*.md
+docs/superpowers/
