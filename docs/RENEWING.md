@@ -77,10 +77,11 @@ add ` (1)` to repeated file names).
 1. Write down your times and brightness settings, just in case. Installing over the old app should keep them. If the app no longer opens, skip this.
 2. Connect the iPad to the Mac and open Apple Configurator.
 3. **Actions → Advanced → Stop Single App Mode**
-4. **Add → Apps → Choose from my Mac**, choose `build/SleepScreen.ipa`, and replace the old app if asked. **Don't delete the old app first**, because that erases your settings.
-5. Open Sleep Screen and check that it works.
-6. **Actions → Advanced → Start Single App Mode → Sleep Screen**
-7. Turn the iPad off and on, press Home at the lock screen, and check that Sleep Screen comes back.
+4. **Press the Home button on the iPad** so Sleep Screen is no longer showing. The iPad won't update an app that's on the screen, even if Configurator says it worked.
+5. **Add → Apps → Choose from my Mac**, choose `build/SleepScreen.ipa`, and replace the old app if asked. **Don't delete the old app first**, because that erases your settings.
+6. Wait about 30 seconds, then open Sleep Screen and check that it works.
+7. **Actions → Advanced → Start Single App Mode → Sleep Screen**
+8. Turn the iPad off and on, press Home at the lock screen, and check that Sleep Screen comes back.
 
 ### 6. Set next year's reminder
 

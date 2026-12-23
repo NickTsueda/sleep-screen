@@ -19,7 +19,7 @@ cd "$(dirname "$0")"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 BUNDLE_ID="${BUNDLE_ID:-}"
 MIN_IOS="12.0"
-VERSION="1.1"
+VERSION="1.2"
 BUILD_NUMBER="$(date +%Y%m%d%H%M)"   # always increases, so reinstalls replace the old copy
 PROFILE="${1:-}"
 
