@@ -151,6 +151,7 @@
     padding: 10px 0;
     border-bottom: 1px solid #e8e4da;
   }
+  .row[hidden] { display: none; }
   .row label { font-size: 17px; margin-right: 14px; }
   .row small { display: block; color: #888; font-size: 13px; }
   .panel input[type=time],
@@ -360,6 +361,16 @@
         <label for="napEnd">Nap ends (sun)</label>
         <input type="time" id="napEnd">
       </div>
+      <div class="row" id="napPeekRow">
+        <label for="napPeekEnabled">Peeking sun before nap ends
+          <small>Okay to play quietly in your room.</small></label>
+        <input type="checkbox" id="napPeekEnabled">
+      </div>
+      <div class="row" id="napPeekMinutesRow">
+        <label for="napPeekMinutes">Peeking sun shows for
+          <small>Minutes before the full sun. Uses the Dawn brightness.</small></label>
+        <input type="number" id="napPeekMinutes" min="1" max="180" step="1" inputmode="numeric">
+      </div>
     </div>
 
     <h2>Brightness</h2>
@@ -423,6 +434,8 @@
     napEnabled: true,
     napStart: '12:00',
     napEnd: '14:00',
+    napPeekEnabled: false,  // dawn ("stay in your room") at the end of the nap
+    napPeekMinutes: 15,     // how long before napEnd it shows
     // Brightness per scene, 0 (darkest) .. 100 (brightest). See levelToOutput().
     nightLevel: 10,
     roomLevel: 25,
@@ -513,6 +526,7 @@
     if (s.napEnabled) {
       const napEnd = toMinutes(s.napEnd);
       list.push({ at: toMinutes(s.napStart), scene: 'night' });
+      if (s.napPeekEnabled) list.push({ at: wrapMinutes(napEnd - s.napPeekMinutes), scene: 'room' });
       list.push({ at: napEnd, scene: 'sun' });
       list.push({ at: wrapMinutes(napEnd + s.sunMinutes), scene: 'day' });
     }
@@ -540,6 +554,17 @@
       }
     }
     return '';
+  }
+
+  // Returns an error message for settings that make no sense, or ''.
+  function checkSettings(s) {
+    // A peek exactly as long as the nap is still in order, so checkEvents
+    // would allow it, but the moon would never show.
+    if (s.napEnabled && s.napPeekEnabled &&
+        s.napPeekMinutes >= wrapMinutes(toMinutes(s.napEnd) - toMinutes(s.napStart))) {
+      return 'The peeking sun takes up the whole nap. Choose fewer minutes.';
+    }
+    return checkEvents(buildEvents(s));
   }
 
   // Which scene should be showing at `nowMin`?
@@ -782,6 +807,8 @@
     field('napEnabled').checked = !!s.napEnabled;
     field('napStart').value = s.napStart;
     field('napEnd').value = s.napEnd;
+    field('napPeekEnabled').checked = !!s.napPeekEnabled;
+    field('napPeekMinutes').value = s.napPeekMinutes;
     SCENES.forEach(function (name) {
       field(LEVEL_KEYS[name]).value = s[LEVEL_KEYS[name]];
     });
@@ -802,6 +829,8 @@
       napEnabled: field('napEnabled').checked,
       napStart: field('napStart').value || DEFAULTS.napStart,
       napEnd: field('napEnd').value || DEFAULTS.napEnd,
+      napPeekEnabled: field('napPeekEnabled').checked,
+      napPeekMinutes: Math.max(1, parseInt(field('napPeekMinutes').value, 10) || 1),
       nightLevel: readLevel('nightLevel'),
       roomLevel: readLevel('roomLevel'),
       sunLevel: readLevel('sunLevel'),
@@ -819,8 +848,10 @@
   function refreshForm() {
     const s = readForm();
     field('napFields').className = 'nap-fields' + (s.napEnabled ? '' : ' off');
+    field('napPeekRow').hidden = !s.napEnabled;
+    field('napPeekMinutesRow').hidden = !(s.napEnabled && s.napPeekEnabled);
     const draft = buildEvents(s);
-    const error = checkEvents(draft);
+    const error = checkSettings(s);
     field('error').textContent = error;
     saveBtn.disabled = !!error;
 
@@ -866,7 +897,7 @@
   field('cancelBtn').addEventListener('click', closeSettings);
   saveBtn.addEventListener('click', function () {
     const s = readForm();
-    if (checkEvents(buildEvents(s))) return;
+    if (checkSettings(s)) return;
     settings = s;
     events = buildEvents(settings);
     if (!saveSettings(settings)) {
@@ -943,6 +974,7 @@
   if (params.has('debug')) {
     window.sleepScreenDebug = {
       levelAt: levelAt, levelToOutput: levelToOutput, buildEvents: buildEvents,
+      sceneAt: sceneAt, checkSettings: checkSettings,
       defaults: DEFAULTS, settings: function () { return settings; }
     };
   }

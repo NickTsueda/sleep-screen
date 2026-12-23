@@ -36,6 +36,7 @@ room.
 - **"Stay in your room" before the sun:** minutes of dawn. 0 turns dawn off.
 - **Sun stays up for:** minutes before the screen goes dark, morning and nap.
 - **Daily nap:** untick it for no moon in the middle of the day.
+- **Peeking sun before nap ends:** tick it to show the dawn picture at the end of the nap, then choose how many minutes before the full sun. It starts turned off, and uses the Dawn brightness.
 - **Brightness:** moving a slider shows that picture at that brightness. Do this in the dark bedroom.
 - **Sunrise takes:** minutes to brighten when dawn or the sun appears.
 - **Preview a picture:** shows it for 8 seconds, then returns to settings.
@@ -58,6 +59,9 @@ back.
 **It says "These times overlap" and I can't save.**
 Two times run into each other, such as a nap that starts before the morning sun
 has finished. Change one of them.
+
+**It says "The peeking sun takes up the whole nap" and I can't save.**
+The moon would never show. Choose fewer minutes, or make the nap longer.
 
 **The power went out.**
 In a short outage the iPad should keep running on its battery. If it restarted, it
